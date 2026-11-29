@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>বাংলাদেশ আইন অনুবাদক ও লাইব্রেরি</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.0/dist/tesseract.min.js"></script>
+<style>
+:root{--navy:#0b1f3a;--navy2:#13305a;--gold:#c9a24b;--bg:#f5f6f9;--card:#fff;--tx:#1b2433;--mut:#667085;--ok:#18794e;--bad:#b42318}
+*{box-sizing:border-box}body{margin:0;font-family:'Noto Sans Bengali',system-ui,sans-serif;background:var(--bg);color:var(--tx);display:flex;min-height:100vh}
+nav{width:230px;background:var(--navy);color:#fff;padding:16px 10px;position:sticky;top:0;height:100vh;overflow:auto;flex-shrink:0}
+nav h1{font-size:15px;color:var(--gold);margin:4px 8px 14px;line-height:1.4}
+nav button{display:block;width:100%;text-align:left;background:none;border:0;color:#cfd8e6;padding:11px 12px;border-radius:8px;font:inherit;cursor:pointer;margin-bottom:2px}
+nav button.on,nav button:hover{background:var(--navy2);color:#fff;box-shadow:inset 3px 0 var(--gold)}
+main{flex:1;padding:20px;min-width:0}
+h2{margin:0 0 14px;color:var(--navy)}
+.card{background:var(--card);border-radius:12px;padding:16px;margin-bottom:14px;box-shadow:0 1px 4px #0b1f3a14}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.stat b{display:block;font-size:26px;color:var(--navy)}.stat span{color:var(--mut);font-size:13px}
+button.b,label.b{background:var(--navy);color:#fff;border:0;border-radius:8px;padding:9px 14px;font:inherit;cursor:pointer;display:inline-block;margin:3px 3px 3px 0}
+button.g{background:var(--gold);color:#222}button.r{background:var(--bad)}button.s{padding:4px 9px;font-size:12px}
+input,select,textarea{font:inherit;padding:9px;border:1px solid #cdd3dd;border-radius:8px;width:100%;margin:4px 0}
+textarea{min-height:90px}
+.warn{background:#fff6e0;border-left:4px solid var(--gold);padding:10px 12px;border-radius:6px;font-size:13px;margin-bottom:12px}
+.bar{height:10px;background:#e4e7ee;border-radius:9px;overflow:hidden}.bar i{display:block;height:100%;background:var(--gold);width:0;transition:width .3s}
+.sec{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.sec .en{white-space:pre-wrap;font-family:Georgia,serif;font-size:14px;background:#f8f9fb;padding:10px;border-radius:8px}
+.tag{font-size:11px;padding:2px 8px;border-radius:9px;background:#e4e7ee}.tag.approved{background:#d3f2e1;color:var(--ok)}.tag.flagged{background:#fde2e0;color:var(--bad)}.tag.translated{background:#e0ebff}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:7px;border-bottom:1px solid #e4e7ee;text-align:left}
+.hide{display:none}
+@media(max-width:760px){body{flex-direction:column}nav{width:100%;height:auto;position:static;display:flex;overflow-x:auto;padding:8px}nav h1{display:none}nav button{white-space:nowrap;width:auto}.sec{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<nav id="nav"></nav>
+<main id="main"></main>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const DISC='এটি কৃত্রিম বুদ্ধিমত্তা দ্বারা প্রস্তুতকৃত অনানুষ্ঠানিক বাংলা অনুবাদ। এটি সরকারি বা প্রামাণিক বাংলা আইনপাঠ নয়। গুরুত্বপূর্ণ আইনি কাজে মূল সরকারি গেজেট ও প্রযোজ্য আইন যাচাই করুন।';
+const SYSTEM=`You are an expert Bengali legal translator specializing in Bangladesh legislation.
+Translate the provided English legal text into formal, precise, legally appropriate Bengali.
+STRICT RULES: 1. Preserve the original legal meaning exactly. 2. Never summarize, simplify, omit, or invent legal provisions. 3. Preserve all section numbers, subsection numbers, clause labels, chapter titles, schedules, tables, and footnotes. 4. Preserve cross-references and statutory references. 5. Use consistent Bengali legal terminology. 6. Translate 'shall', 'may', 'provided that', 'notwithstanding', 'subject to' per legal context. 7. Do not interpret the law or provide legal advice. 8. Do not modify dates, monetary amounts, percentages, Act numbers, or citations. 9. If ambiguous, flag it for human review instead of guessing. 10. Maintain the original paragraph structure. 11. Never fabricate missing or unreadable text. 12. Return ONLY a JSON array: [{"id":"<section id>","bengali":"...","flag":null or "reason"}].
+IMPORTANT: This is an unofficial AI-generated translation, not an authoritative government translation.`;
+const L={bn:{dash:'ড্যাশবোর্ড',bd:'BDLaws অনুসন্ধান',up:'ডকুমেন্ট আপলোড',ws:'অনুবাদ ওয়ার্কস্পেস',lib:'আমার আইন লাইব্রেরি',dic:'আইনি অভিধান',his:'অনুবাদ ইতিহাস',set:'সেটিংস'},
+en:{dash:'Dashboard',bd:'Search BDLaws',up:'Upload Document',ws:'Translation Workspace',lib:'My Law Library',dic:'Legal Dictionary',his:'Translation History',set:'Settings'}};
+const S=JSON.parse(localStorage.getItem('bdlaw')||'{}');
+S.lang??='bn';S.model??='gemini-2.5-flash-lite';S.docs??=[];S.cur??=null;S.log??=[];
+S.gl??=[{en:'shall',bn:'করিবে / করিতে হইবে',alt:'হইবে',ex:'বাধ্যতামূলক অর্থে'},{en:'may',bn:'পারিবে',alt:'পারেন',ex:'ঐচ্ছিক ক্ষমতা'},{en:'notwithstanding',bn:'সত্ত্বেও',alt:'যাহা কিছুই থাকুক না কেন',ex:''},{en:'provided that',bn:'তবে শর্ত থাকে যে',alt:'',ex:'শর্তাংশ'},{en:'subject to',bn:'সাপেক্ষে',alt:'',ex:''}];
+let tab='dash',busy=false,prog=0,q='';
+const save=()=>{try{localStorage.setItem('bdlaw',JSON.stringify(S))}catch(e){alert('স্টোরেজ পূর্ণ / Storage full')}};
+const cur=()=>S.docs.find(d=>d.id===S.cur);
+function nav(){const t=L[S.lang];$('#nav').innerHTML='<h1>⚖ বাংলাদেশ আইন অনুবাদক</h1>'+Object.keys(t).map(k=>`<button class="${tab===k?'on':''}" onclick="go('${k}')">${t[k]}</button>`).join('')+`<button onclick="S.lang=S.lang=='bn'?'en':'bn';save();render()">🌐 ${S.lang=='bn'?'English':'বাংলা'}</button>`}
+function go(k){tab=k;render()}
+function render(){nav();$('#main').innerHTML=({dash,bd,up,ws,lib,dic,his,set})[tab]();if(tab==='ws')bindWs()}
+const pct=d=>d?Math.round(d.sections.filter(s=>s.bengali).length/Math.max(1,d.sections.length)*100):0;
+
+function dash(){const D=S.docs,sz=(JSON.stringify(S).length/1024).toFixed(0);
+return `<h2>${L[S.lang].dash}</h2><div class="grid">
+<div class="card stat"><b>${D.length}</b><span>সংরক্ষিত আইন</span></div>
+<div class="card stat"><b>${D.filter(d=>pct(d)==100).length}</b><span>অনুবাদিত</span></div>
+<div class="card stat"><b>${D.filter(d=>d.sections.some(s=>s.bengali&&s.status!='approved')).length}</b><span>পর্যালোচনার অপেক্ষায়</span></div>
+<div class="card stat"><b>${D.filter(d=>d.type=='upload').length}</b><span>আপলোড করা</span></div>
+<div class="card stat"><b>${sz} KB</b><span>স্টোরেজ ব্যবহার (সীমা ~5MB)</span></div></div>
+<div class="card"><b>সাম্প্রতিক অনুবাদ</b>${D.slice(-5).reverse().map(d=>`<p>${esc(d.title)} <div class="bar"><i style="width:${pct(d)}%"></i></div></p>`).join('')||'<p>এখনো কিছু নেই।</p>'}</div>
+<div class="warn">Gemini API সার্ভারের .env ফাইলে কনফিগার করুন। <a href="#" onclick="go(\'set\')">সেটিংস দেখুন</a>।</div>`}
+
+function bd(){return `<h2>${L[S.lang].bd}</h2>
+<div class="warn">ব্রাউজার CORS নিয়মের কারণে bdlaws.minlaw.gov.bd থেকে সরাসরি আনা প্রায়ই ব্লক হয়। CAPTCHA বা সুরক্ষা এড়ানো হয় না। ব্লক হলে অফিসিয়াল পাতা থেকে টেক্সট কপি করে নিচে পেস্ট করুন অথবা ফাইল আপলোড করুন। ওয়েবসাইটের শর্ত ও কপিরাইট মেনে চলুন।</div>
+<div class="card"><label>অফিসিয়াল URL</label><input id="u" placeholder="https://bdlaws.minlaw.gov.bd/act-..."><button class="b" onclick="fetchUrl()">আনার চেষ্টা করুন</button>
+<a class="b g" style="text-decoration:none" target="_blank" href="https://bdlaws.minlaw.gov.bd/">BDLaws খুলুন ↗</a></div>
+<div class="card"><label>শিরোনাম</label><input id="pt"><label>Act নং / বছর</label><input id="pa"><label>অফিসিয়াল বাংলা সংস্করণের URL (থাকলে)</label><input id="po"><label>ইংরেজি টেক্সট পেস্ট করুন</label><textarea id="px" style="min-height:160px"></textarea><button class="b" onclick="mk($('#pt').value,$('#px').value,$('#u').value,'bdlaws',$('#pa').value,$('#po').value)">প্রিভিউ ও সংরক্ষণ</button></div>`}
+async function fetchUrl(){const u=$('#u').value.trim();if(!/^https:\/\/bdlaws\.minlaw\.gov\.bd\//.test(u))return alert('শুধু bdlaws.minlaw.gov.bd URL গ্রহণযোগ্য');
+try{const r=await fetch(u);const h=await r.text();const d=new DOMParser().parseFromString(h,'text/html');d.querySelectorAll('script,style,iframe').forEach(e=>e.remove());
+$('#px').value=d.body.innerText.trim();$('#pt').value=d.title}catch(e){alert('স্বয়ংক্রিয় সংগ্রহ ব্লক হয়েছে (CORS/অ্যাক্সেস)। টেক্সট পেস্ট করুন বা আপলোড করুন।')}}
+
+function split(t){let ch='';const out=[];t.split(/\n(?=\s*\d+[A-Z]?\.\s|\s*CHAPTER\s+[IVXLC\d]+)/i).forEach((x,i)=>{const m=x.match(/^\s*CHAPTER\s+[IVXLC\d]+[^\n]*/i);if(m){ch=m[0].trim();x=x.slice(m[0].length)}const id=(x.match(/^\s*(\d+[A-Z]?)\./)||[])[1];if(x.trim())out.push({id:id||'p'+i,ch,english:x.trim(),bengali:'',status:'pending'})});const seen={};out.forEach(s=>{if(seen[s.id])s.id=s.id+'_'+(++seen[s.id]);else seen[s.id]=1});const res=[];out.forEach(s=>{if(s.english.length<=3500){res.push(s);return}const ps=s.english.match(/[\s\S]{1,3000}(?:[.;:]\s+|\n+|$)/g)||[s.english];ps.forEach((x,k)=>{if(x.trim())res.push({...s,id:s.id+(k?'-'+k:''),english:x.trim()})})});return res}
+function mk(title,text,url,type,act,off){if(!text.trim())return alert('টেক্সট নেই');
+const d={id:Date.now(),title:title||'নামহীন আইন',act:act||'',off:off||'',source:url||'',type,retrieved:new Date().toISOString().slice(0,10),sections:split(text),ver:1,created:Date.now()};
+S.docs.push(d);S.cur=d.id;save();go('ws')}
+
+function up(){return `<h2>${L[S.lang].up}</h2><div class="card"><div class="warn">PDF, DOCX, TXT সমর্থিত। স্ক্যান করা PDF স্বয়ংক্রিয়ভাবে OCR (ইংরেজি) হবে। এটি ধীর ও ভুলপ্রবণ; অনুবাদের আগে ওয়ার্কস্পেসে ইংরেজি অংশ ঠিক করে নিন (ইংরেজি বক্সে সরাসরি সম্পাদনা করা যায়)।</div>
+<input type="file" id="f" accept=".pdf,.docx,.txt"><p id="fs"></p></div>`}
+document.addEventListener('change',async e=>{if(e.target.id!=='f')return;const f=e.target.files[0];if(!f)return;
+if(f.size>20*1024*1024)return alert('সর্বোচ্চ ২০MB');const n=f.name.toLowerCase();let t='';
+try{$('#fs').textContent='পড়া হচ্ছে...';const b=await f.arrayBuffer();
+if(n.endsWith('.txt'))t=new TextDecoder().decode(b);
+else if(n.endsWith('.docx'))t=(await mammoth.extractRawText({arrayBuffer:b})).value;
+else if(n.endsWith('.pdf')){pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+const p=await pdfjsLib.getDocument({data:b.slice(0)}).promise;for(let i=1;i<=p.numPages;i++){const c=await(await p.getPage(i)).getTextContent();let y=null;t+=c.items.map(x=>{const yy=x.transform[5],nl=y!==null&&Math.abs(yy-y)>3;y=yy;return(nl?'\n':' ')+x.str}).join('')+'\n'}}
+else return alert('অসমর্থিত ফাইল');
+if(t.trim().length<50&&n.endsWith('.pdf')&&window.Tesseract)t=await ocr(b);
+if(t.trim().length<50)return alert('টেক্সট পাওয়া যায়নি।');
+mk(f.name.replace(/\.\w+$/,''),t,'','upload')}catch(err){alert('এক্সট্র্যাকশন ব্যর্থ: '+err.message)}});
+
+async function claude(secs){
+ const gl=S.gl.map(g=>`${g.en} => ${g.bn}`).join('\n');
+ const r=await fetch('/api/translate',{method:'POST',headers:{'content-type':'application/json'},
+ body:JSON.stringify({sections:secs.map(s=>({id:s.id,english:s.english})),glossary:gl})});
+ const j=await r.json().catch(()=>({error:'সার্ভার থেকে সঠিক JSON পাওয়া যায়নি'}));
+ if(!r.ok)throw new Error(j.error||`API error ${r.status}`);
+ const out=j.translations;
+ if(!Array.isArray(out))throw new Error('অনুবাদের ফলাফল সঠিক JSON array নয়');
+ const miss=secs.filter(s=>!out.find(o=>String(o.id)===String(s.id)));
+ if(miss.length)throw new Error('অনুপস্থিত ধারা: '+miss.map(s=>s.id).join(', '));
+ return out;
+}
+async function translate(only){const d=cur();if(busy)return;busy=true;stop=false;
+if(only&&!only.length){busy=false;return alert('কিছু নির্বাচন করুন')}
+let todo=only?d.sections.filter(s=>only.includes(s.id)):d.sections.filter(s=>!s.bengali);
+const ch=[];let c=[],n=0;for(const s of todo){if((n+s.english.length>6000||c.length>=12)&&c.length){ch.push(c);c=[];n=0}c.push(s);n+=s.english.length}if(c.length)ch.push(c);
+try{for(let i=0;i<ch.length;i++){if(stop)break;const cu=$('#cur');if(cu)cu.textContent='চলছে — '+(ch[i][0].ch||'')+' ধারা '+ch[i][0].id;const out=await claude(ch[i]);
+out.forEach(o=>{const s=d.sections.find(x=>String(x.id)===String(o.id));if(s){s.bengali=o.bengali;s.status=o.flag?'flagged':'translated';s.flag=o.flag}});
+d.translated=new Date().toISOString().slice(0,10);save();prog=Math.round((i+1)/ch.length*100);const p=$('#pb');if(p)p.style.width=pct(d)+'%'}
+S.log.push({t:Date.now(),title:d.title,n:todo.length});save()}catch(e){alert('অনুবাদ থেমে গেছে (আবার চাপলে পুনরায় শুরু হবে): '+e.message)}
+busy=false;render()}
+
+function ws(){const d=cur();if(!d)return `<h2>${L[S.lang].ws}</h2><div class="card">কোনো ডকুমেন্ট নির্বাচিত নেই।</div>`;
+return `<h2>${esc(d.title)}</h2><div class="warn"><b>${DISC}</b><br>সূত্র: ${esc(d.source||'আপলোড করা ফাইল')} · সংগ্রহ: ${d.retrieved} · অনুবাদ: ${d.translated||'—'}</div>
+${d.off?`<div class="warn" style="border-color:#18794e">✅ সরকারি বাংলা সংস্করণ আছে: <a target="_blank" href="${esc(d.off)}">এটিই প্রামাণিক; AI অনুবাদ নয়</a></div>`:''}<div class="card"><div class="bar"><i id="pb" style="width:${pct(d)}%"></i></div><p>${pct(d)}% সম্পন্ন · ${d.sections.length} অংশ</p>${pct(d)==0?'<div class="warn">👉 নিচের "অনুবাদ শুরু" বোতাম চাপুন। আপলোডের পর অনুবাদ নিজে থেকে শুরু হয় না, আর আগে সেটিংসে API key লাগবে।</div>':''}
+<button class="b" onclick="translate()">অনুবাদ শুরু / পুনরায় শুরু</button><button class="b g" onclick="translate(sel())">নির্বাচিত অনুবাদ</button><button class="b r" onclick="stop=true">থামান</button><button class="b" onclick="verify()">যাচাই</button><button class="b" onclick="document.querySelectorAll('.cb').forEach(c=>c.checked=!c.checked)">নির্বাচন উল্টান</button><br><small id="cur"></small><br>
+<button class="b g" onclick="exp('pdf',0)">PDF (বাংলা)</button><button class="b g" onclick="exp('pdf',1)">PDF (দ্বিভাষিক)</button>
+<button class="b" onclick="exp('docx',0)">DOCX</button><button class="b" onclick="exp('docx',1)">DOCX (দ্বিভাষিক)</button><button class="b" onclick="exp('txt',0)">TXT</button>
+<input id="sq" placeholder="ডকুমেন্টে খুঁজুন..." value="${esc(q)}" oninput="q=this.value;fl()"></div><div id="secs">${secs(d)}</div>`}
+function secs(d){const k=q.toLowerCase();return d.sections.filter(s=>!k||(s.english+s.bengali).toLowerCase().includes(k)).map(s=>`<div class="card"><input type="checkbox" class="cb" value="${esc(s.id)}" style="width:auto"> ${s.ch?`<small>${esc(s.ch)}</small> `:''}<b>ধারা ${esc(s.id)}</b> <span class="tag ${s.status}">${s.status}</span>${s.flag?` <span class="tag flagged">⚑ ${esc(s.flag)}</span>`:''}
+<div class="sec" style="margin-top:8px"><div class="en" contenteditable data-e="${esc(s.id)}">${esc(s.english)}</div><div><textarea data-id="${esc(s.id)}" placeholder="বাংলা অনুবাদ">${esc(s.bengali)}</textarea>
+<button class="b s" onclick="translate(['${s.id}'])">পুনরায় অনুবাদ</button><button class="b s g" onclick="st('${s.id}','approved')">অনুমোদন</button><button class="b s r" onclick="st('${s.id}','flagged')">ফ্ল্যাগ</button></div></div></div>`).join('')}
+function fl(){const d=cur();$('#secs').innerHTML=secs(d);bindWs()}
+function bindWs(){document.querySelectorAll('[data-e]').forEach(e=>e.onblur=()=>{const s=cur().sections.find(x=>String(x.id)===e.dataset.e);if(s){s.english=e.innerText;save()}});document.querySelectorAll('textarea[data-id]').forEach(t=>t.onchange=()=>{const s=cur().sections.find(x=>String(x.id)===t.dataset.id);s.bengali=t.value;if(s.status=='pending')s.status='translated';save()})}
+function st(id,v){const s=cur().sections.find(x=>String(x.id)===String(id));s.status=v;save();fl()}
+
+function lib(){const k=q.toLowerCase();return `<h2>${L[S.lang].lib}</h2><input placeholder="খুঁজুন (নাম/বছর/Act নং)" value="${esc(q)}" oninput="q=this.value;render()">${S.docs.filter(d=>!k||(d.title+d.act).toLowerCase().includes(k)).map(d=>`<div class="card"><b>${esc(d.title)}</b> ${esc(d.act)}<br><small>${d.type} · সংস্করণ ${d.ver} · ${pct(d)}% · ${d.source?`<a target="_blank" href="${esc(d.source)}">মূল সূত্র</a>`:'আপলোড'}</small><br>
+<button class="b s" onclick="S.cur=${d.id};go('ws')">খুলুন</button><button class="b s g" onclick="S.cur=${d.id};exp('pdf',0)">ডাউনলোড</button><button class="b s r" onclick="if(confirm('মুছবেন?')){S.docs=S.docs.filter(x=>x.id!=${d.id});save();render()}">মুছুন</button></div>`).join('')||'<div class="card">লাইব্রেরি খালি।</div>'}`}
+function his(){return `<h2>${L[S.lang].his}</h2><div class="card"><table>${S.log.slice().reverse().map(l=>`<tr><td>${new Date(l.t).toLocaleString()}</td><td>${esc(l.title)}</td><td>${l.n} অংশ</td></tr>`).join('')||'<tr><td>ইতিহাস নেই</td></tr>'}</table></div>`}
+function dic(){return `<h2>${L[S.lang].dic}</h2><div class="card"><input id="ge" placeholder="English term"><input id="gb" placeholder="পছন্দের বাংলা"><input id="ga" placeholder="বিকল্প"><input id="gx" placeholder="ব্যাখ্যা"><button class="b" onclick="S.gl.push({en:$('#ge').value,bn:$('#gb').value,alt:$('#ga').value,ex:$('#gx').value});save();render()">যোগ করুন</button></div>
+<div class="card"><table><tr><th>English</th><th>বাংলা</th><th>বিকল্প</th><th></th></tr>${S.gl.map((g,i)=>`<tr><td>${esc(g.en)}</td><td><input value="${esc(g.bn)}" onchange="S.gl[${i}].bn=this.value;save()"></td><td>${esc(g.alt)}<br><small>${esc(g.ex)}</small></td><td><button class="b s r" onclick="S.gl.splice(${i},1);save();render()">✕</button></td></tr>`).join('')}</table></div>`}
+function set(){return `<h2>${L[S.lang].set}</h2>
+<div class="card">
+ <div class="warn">নিরাপত্তার জন্য API Key আর এই HTML ফাইলে রাখা হয় না। সার্ভারের .env ফাইলে GEMINI_API_KEY সেট করতে হবে। এতে Key ব্রাউজারে প্রকাশ পাবে না।</div>
+ <b>AI Provider: Google Gemini API</b>
+ <p>মডেল: <code>gemini-2.5-flash-lite</code> (Free Tier-এ উপলব্ধতা ও সীমা Google পরিবর্তন করতে পারে)</p>
+ <p id="apiState">সংযোগ পরীক্ষা করা হচ্ছে...</p>
+ <button class="b" onclick="checkApi()">API সংযোগ পরীক্ষা</button>
+ <p><a target="_blank" href="https://aistudio.google.com/api-keys">Google AI Studio থেকে নিজের API Key তৈরি করুন ↗</a></p>
+ <small>ফ্রি Tier-এ সীমিত request/token quota থাকে। সীমা শেষ হলে অনুবাদ সাময়িকভাবে বন্ধ হতে পারে। Google-এর Free Tier-এ পাঠানো কনটেন্ট তাদের নীতিমালা অনুযায়ী product improvement-এ ব্যবহৃত হতে পারে; গোপন/সংবেদনশীল নথি পাঠানোর আগে Terms দেখুন।</small>
+</div>
+<div class="card"><b>ব্যাকআপ</b><br><button class="b" onclick="bk()">ব্যাকআপ ডাউনলোড</button><label class="b g">রিস্টোর<input type="file" accept=".json" hidden onchange="rs(this.files[0])"></label></div>`}
+async function checkApi(){const el=$('#apiState');if(el)el.textContent='পরীক্ষা চলছে...';try{const r=await fetch('/api/status');const j=await r.json();if(el)el.textContent=j.configured?'✅ Gemini API সার্ভারে কনফিগার করা আছে ('+j.model+')':'❌ সার্ভারের .env ফাইলে GEMINI_API_KEY সেট করা হয়নি';}catch(e){if(el)el.textContent='❌ Backend চালু নেই। README অনুসরণ করে npm start দিন।'}}
+
+
+function full(d,bi){return d.sections.map(s=>({id:s.id,en:s.english,bn:s.bengali||'[অনুবাদ হয়নি]'}))}
+function exp(f,bi){const d=cur();if(!d)return;const info=`সূত্র: ${d.source||'আপলোড'} | সংগ্রহ: ${d.retrieved} | অনুবাদ: ${d.translated||'—'}`;const S2=full(d,bi);
+if(f==='txt'){dl(new Blob([`${d.title}\n${DISC}\n${info}\n\n`+S2.map(s=>(bi?s.en+'\n':'')+s.bn).join('\n\n')],{type:'text/plain;charset=utf-8'}),d.title+'.txt')}
+else if(f==='docx'){const D=docx,fo='Noto Sans Bengali',P=(t,o={})=>new D.Paragraph({children:[new D.TextRun({text:t,font:fo,...o.r})],...o.p});
+const ch=[P(d.title,{r:{bold:true,size:44},p:{alignment:D.AlignmentType.CENTER,spacing:{before:3000,after:400}}}),P(DISC,{r:{bold:true,color:'B42318'},p:{alignment:D.AlignmentType.CENTER}}),P(info,{p:{alignment:D.AlignmentType.CENTER,pageBreakBefore:false}})];
+S2.forEach((s,i)=>{ch.push(P('ধারা '+s.id,{r:{bold:true,size:28},p:{heading:D.HeadingLevel.HEADING_2,pageBreakBefore:i==0,spacing:{before:240}}}));if(bi)ch.push(P(s.en,{r:{italics:true,color:'555555'}}));s.bn.split('\n').forEach(l=>ch.push(P(l)))});
+const doc=new D.Document({sections:[{footers:{default:new D.Footer({children:[new D.Paragraph({alignment:D.AlignmentType.CENTER,children:[new D.TextRun({text:'অনানুষ্ঠানিক AI অনুবাদ · পৃষ্ঠা ',font:fo,size:16}),new D.TextRun({children:[D.PageNumber.CURRENT],size:16})]})]})},children:ch}]});
+D.Packer.toBlob(doc).then(b=>dl(b,d.title+'.docx'))}
+else{const w=window.open('','_blank');if(!w)return alert('পপ-আপ অনুমতি দিন');
+w.document.write(`<!DOCTYPE html><html lang="bn"><head><meta charset="utf-8"><title>${esc(d.title)}</title><link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;700&display=swap" rel="stylesheet">
+<style>@page{margin:22mm 18mm;@bottom-center{content:"অনানুষ্ঠানিক AI অনুবাদ · পৃষ্ঠা " counter(page)}}body{font-family:'Noto Sans Bengali',sans-serif;line-height:1.8;font-size:13pt}
+.cv{height:90vh;text-align:center;padding-top:25vh;page-break-after:always}.cv h1{color:#0b1f3a;font-size:30pt}.dz{border:2px solid #b42318;color:#b42318;padding:10px;margin:20px 0;font-weight:700}
+h3{color:#0b1f3a;border-bottom:1px solid #c9a24b;margin-top:22px}.en{font-family:Georgia,serif;font-size:10.5pt;color:#555;font-style:italic;white-space:pre-wrap}.bn{white-space:pre-wrap}.toc{page-break-after:always}</style></head><body>
+<div class="cv"><h1>${esc(d.title)}</h1><p>${esc(d.act)}</p><div class="dz">${DISC}</div><p>${esc(info)}</p></div>
+<div class="toc"><h2>সূচিপত্র</h2>${S2.map(s=>`<div><a href="#s${esc(s.id)}">ধারা ${esc(s.id)}</a></div>`).join('')}</div>
+${S2.map(s=>`<h3 id="s${esc(s.id)}">ধারা ${esc(s.id)}</h3>${bi?`<div class="en">${esc(s.en)}</div>`:''}<div class="bn">${esc(s.bn)}</div>`).join('')}
+<script>document.fonts.ready.then(()=>setTimeout(()=>print(),500))<\/script></body></html>`);w.document.close()}}
+function dl(b,n){const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=n;a.click()}
+let stop=false;
+function sel(){return [...document.querySelectorAll('.cb:checked')].map(c=>c.value)}
+async function ocr(b){pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';const p=await pdfjsLib.getDocument({data:b.slice(0)}).promise;let t='';
+if(p.numPages>80&&!confirm(p.numPages+' পৃষ্ঠা OCR করতে অনেক সময় লাগবে। চালিয়ে যাবেন?'))return '';
+for(let i=1;i<=p.numPages;i++){$('#fs').textContent='OCR: পৃষ্ঠা '+i+'/'+p.numPages;const pg=await p.getPage(i),v=pg.getViewport({scale:2}),c=document.createElement('canvas');c.width=v.width;c.height=v.height;await pg.render({canvasContext:c.getContext('2d'),viewport:v}).promise;t+=(await Tesseract.recognize(c,'eng')).data.text+'\n'}return t}
+function verify(){const d=cur(),ids=d.sections.map(s=>s.id),dup=ids.filter((x,i)=>ids.indexOf(x)!=i).length,miss=d.sections.filter(s=>!s.bengali).length;
+const b2e=t=>t.replace(/[০-৯]/g,c=''.indexOf(c)),dg='০১২৩৪৫৬৭৮৯';const conv=t=>t.replace(/[০-৯]/g,c=>dg.indexOf(c));
+const bad=d.sections.filter(s=>s.bengali&&(s.english.match(/\d+/g)||[]).some(n=>!conv(s.bengali).includes(n)));
+bad.forEach(s=>{s.status='flagged';s.flag='সংখ্যা/তারিখ মিলছে না'});
+const gm=d.sections.filter(s=>s.bengali&&S.gl.some(g=>g.en&&s.english.toLowerCase().includes(g.en.toLowerCase())&&!s.bengali.includes(g.bn.split('/')[0].trim()))).length;
+save();alert('মোট অংশ: '+ids.length+'\nডুপ্লিকেট আইডি: '+dup+'\nঅনুবাদ বাকি: '+miss+'\nসংখ্যা অমিল (ফ্ল্যাগ করা হয়েছে): '+bad.length+'\nশব্দকোষ অমিল (শুধু পরামর্শ): '+gm);render()}
+function bk(){dl(new Blob([JSON.stringify(S)],{type:'application/json'}),'bdlaw-backup.json')}
+async function rs(f){try{const j=JSON.parse(await f.text());if(!Array.isArray(j.docs))throw 0;S.docs=j.docs;S.gl=j.gl||S.gl;S.log=j.log||[];save();render()}catch(e){alert('অবৈধ ব্যাকআপ ফাইল')}}
+render();
+async function startupApiCheck(){try{const r=await fetch('/api/status');const j=await r.json();if(!j.configured)console.warn('Gemini API key is not configured on server.');}catch(e){console.warn('Backend API unavailable. Run the app through npm start.')}}
+startupApiCheck();
+</script>
+</body>
+</html>
